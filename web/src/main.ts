@@ -93,6 +93,9 @@ async function mountIos() {
       const result = await consent().catch(() => ({ canRequestAds: false, privacyRequired: !privacy.hidden }));
       privacy.hidden = !result.privacyRequired;
       if (disposed) return;
+      // ATT after UMP and before the SDK starts, whatever the consent result. Declining keeps ads on (no IDFA).
+      await admob.admobTracking().catch(() => {});
+      if (disposed) return;
       if (!result.canRequestAds) throw new Error('consent');
       await admob.startAdMob();
       if (disposed) return;

@@ -31,6 +31,17 @@ export async function admobPrivacyOptions(sdk: AdMobPlugin = AdMob): Promise<Con
   return consentOf(await sdk.requestConsentInfo());
 }
 
+/**
+ * App Tracking Transparency, asked once before the SDK starts. With an IDFA explainer message published
+ * in AdMob, UMP already showed the explainer and the ATT alert inside showConsentForm(), so this is a
+ * no-op. Without it (message not published, form failed, offline) the system alert is shown here.
+ * App Review rejects a UMP form about personalised ads without ATT (guideline 5.1.2(i)).
+ */
+export async function admobTracking(sdk: AdMobPlugin = AdMob) {
+  const { status } = await sdk.trackingAuthorizationStatus();
+  if (status === 'notDetermined') await sdk.requestTrackingAuthorization();
+}
+
 let started: Promise<void> | undefined;
 /** Start the Mobile Ads SDK once, only after `canRequestAds` is true. */
 export function startAdMob(sdk: AdMobPlugin = AdMob) {
