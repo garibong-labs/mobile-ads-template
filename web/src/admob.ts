@@ -79,9 +79,18 @@ export async function admobTracking(allowed: () => boolean, sdk: AdMobPlugin = A
   if (!may()) return;
   await sdk.requestTrackingAuthorization();
   if (!may() || !(await undetermined())) return;
-  void whenVisible(doc, false)
-    .then(async () => { if (may() && await undetermined() && may()) await sdk.requestTrackingAuthorization(); })
-    .catch(() => {});
+  void retryOnForeground(may, undetermined, sdk, doc).catch(() => {});
+}
+
+/** One retry, consumed only by a request made while visible and still owned; otherwise it re-arms. */
+async function retryOnForeground(may: () => boolean, undetermined: () => Promise<boolean>, sdk: AdMobPlugin, doc: Visibility) {
+  for (;;) {
+    await whenVisible(doc, false);
+    if (!may() || !(await undetermined()) || !may()) return;
+    if (doc.visibilityState !== 'visible') continue; // backgrounded during the status read
+    await sdk.requestTrackingAuthorization();
+    return;
+  }
 }
 
 let started: Promise<void> | undefined;

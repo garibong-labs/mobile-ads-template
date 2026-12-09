@@ -121,3 +121,33 @@ test('a newer request or a consent change cancels a pending retry', async () => 
   await flush();
   assert.equal(native.requests(), second + 2, 'one retry for the latest owner only');
 });
+
+test('the retry is not spent while the app went back to the background during its status read', async () => {
+  const native = att(['notDetermined']);
+  const doc = page();
+  await admobTracking(() => true, native.sdk, doc);
+  assert.equal(native.requests(), 1);
+  const release = native.hold();
+  doc.hide(); doc.show(); // foreground: retry starts its status read
+  doc.hide();             // background again before it returns
+  release();
+  await flush();
+  assert.equal(native.requests(), 1, 'no request while hidden');
+  doc.show();
+  await flush();
+  assert.equal(native.requests(), 2, 'the single retry happens on the next foreground');
+  doc.hide(); doc.show();
+  await flush();
+  assert.equal(native.requests(), 2);
+});
+
+test('a privacy-options rerun leaves one retry listener for the same foreground', async () => {
+  const native = att(['notDetermined']);
+  const doc = page();
+  await admobTracking(() => true, native.sdk, doc);  // first attempt, alert suppressed
+  await admobTracking(() => true, native.sdk, doc);  // UMP privacy-options flow reruns the attempt
+  const before = native.requests();
+  doc.hide(); doc.show();
+  await flush();
+  assert.equal(native.requests(), before + 1);
+});
