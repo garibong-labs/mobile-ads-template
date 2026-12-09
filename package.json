@@ -1,0 +1,24 @@
+{
+  "name": "mobile-ads-template",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev:toss": "vite --config toss/vite.config.ts --host 127.0.0.1",
+    "build:toss": "node scripts/build-toss.mjs",
+    "build:ios": "node scripts/build-ios.mjs",
+    "typecheck": "tsc -p toss/tsconfig.json",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@apps-in-toss/web-framework": "3.12.2"
+  },
+  "devDependencies": {
+    "@apps-in-toss/ait-format": "1.0.0",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  }
+}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mobile Ads Template</title>
+  </head>
+  <body>
+    <main>
+      <h1>Mobile Ads Template</h1>
+      <p id="mode"></p>
+      <p id="counter" aria-live="polite">점수 0 · 보상 0</p>
+      <button id="play">기본 기능: 점수 +1</button>
+      <div class="banner" id="list" aria-label="리스트형 배너"></div>
+      <section aria-label="전면 광고">
+        <button id="interstitial" disabled>전면 광고 보기</button>
+        <span id="interstitial-status" role="status"></span>
+      </section>
+      <section aria-label="리워드 광고">
+        <button id="rewarded" disabled>리워드 광고 보기 · 보상 +1</button>
+        <span id="rewarded-status" role="status"></span>
+      </section>
+      <div class="banner" id="feed" aria-label="피드형 배너"></div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

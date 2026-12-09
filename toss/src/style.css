@@ -1,0 +1,12 @@
+:root { font-family: system-ui, sans-serif; color: #191f28; background: #fff; }
+body { margin: 0; }
+h1, p, section, #play { margin-inline: 16px; }
+main { padding-block: 8px 24px; }
+section { margin-block: 16px; }
+section span { display: block; margin-top: 4px; }
+button { min-height: 44px; padding: 8px 14px; border: 1px solid #cbd2dc; border-radius: 9px; background: #f4f6f9; font: inherit; }
+button:disabled { color: #646f7c; }
+.banner { width: 100%; }
+.banner.collapsed { display: none; }
+.mock-banner { margin: 12px 0; padding: 16px; text-align: center; background: #eef2f7; }
+dialog button { margin-inline: 4px; }
