@@ -72,14 +72,14 @@ test('UMP decides about the form whenever one is available; errors keep the last
   // Even with OBTAINED/NOT_REQUIRED status the native loadAndPresentIfRequired decides, not JavaScript.
   for (const status of ['REQUIRED', 'OBTAINED', 'NOT_REQUIRED']) {
     assert.deepEqual(await consent({ status, isConsentFormAvailable: true, canRequestAds: false, privacyOptionsRequirementStatus: 'REQUIRED' }, obtained),
-      { canRequestAds: true, privacyRequired: true });
+      { canRequestAds: true, privacyRequired: true, directTracking: false });
   }
   assert.equal(shown, 3);
   // The plugin rejects showConsentForm when no form is available, so it is not called then.
   assert.deepEqual(await consent({ status: 'NOT_REQUIRED', isConsentFormAvailable: false, canRequestAds: true, privacyOptionsRequirementStatus: 'NOT_REQUIRED' },
-    async () => { throw new Error('must not show'); }), { canRequestAds: true, privacyRequired: false });
+    async () => { throw new Error('must not show'); }), { canRequestAds: true, privacyRequired: false, directTracking: true });
   assert.deepEqual(await consent({ status: 'OBTAINED', isConsentFormAvailable: true, canRequestAds: true, privacyOptionsRequirementStatus: 'NOT_REQUIRED' },
-    async () => { throw new Error('Request consent info failed'); }), { canRequestAds: true, privacyRequired: false });
+    async () => { throw new Error('Request consent info failed'); }), { canRequestAds: true, privacyRequired: false, directTracking: false });
 });
 
 test('platform-only controls stay hidden despite button display rules', async () => {

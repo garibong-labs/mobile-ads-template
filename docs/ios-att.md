@@ -17,7 +17,8 @@
 | 그 외 | IDFA 안내 → ATT 알림 |
 
 - AdMob에 IDFA 안내 메시지를 게시하면 UMP가 동의 폼(`showConsentForm()`) 안에서 안내 화면과 ATT 알림을 직접 띄웁니다.
-- 메시지가 없거나 폼을 못 불러온 경우(오프라인 등) 템플릿이 UMP 직후 플러그인의 `requestTrackingAuthorization()`으로 ATT 알림만 띄웁니다. 어느 경우든 **광고 SDK 시작 전에** ATT를 한 번 묻습니다.
+- UMP 동의 메시지(GDPR 창이나 IDFA 안내)가 뜬 사용자에게는 **ATT를 UMP에만 맡깁니다.** 애플은 앞선 별도의 동의 화면에서 사용자가 관련 항목을 모두 거부했다면 ATT를 띄우지 말라고 안내하는데([Apple](https://developer.apple.com/app-store/user-privacy-and-data-use/#referencing-consent-requests)), 앱은 그 선택을 읽을 수 없기 때문입니다. 그래서 EEA 사용자의 ATT는 AdMob의 IDFA 안내 메시지에 달려 있습니다. **IDFA 안내 메시지 게시는 필수입니다.**
+- 동의 메시지가 해당되지 않는 사용자(UMP 상태 `NOT_REQUIRED`, 광고 허용)에게만, IDFA 메시지가 아직 게시되지 않았거나 반영 전이라 ATT가 미결정이면 템플릿이 플러그인의 `requestTrackingAuthorization()`으로 직접 묻습니다. UMP 실패·상태 불명·광고 불가일 때는 직접 묻지 않습니다. 어느 경우든 ATT는 **광고 SDK 시작 전에** 처리됩니다.
 - 허용·거부 모두 광고는 정상 요청합니다. 거부하면 SDK가 IDFA 없이 요청합니다. 거부했다고 기능을 막거나 다시 묻지 마세요(시스템 알림은 앱 설치당 한 번만 뜹니다).
 - 알림이 뜨지 않을 수도 있습니다. 기기 설정에서 추적이 꺼져 있거나 제한된 경우(상태가 바로 `denied`/`restricted`), 또는 요청 순간 앱이 활성 상태가 아니었던 경우입니다. 마지막 경우 템플릿은 광고를 IDFA 없이 계속 진행하고, 다음에 앱이 다시 앞으로 올 때 한 번 더 묻습니다.
 
@@ -25,8 +26,9 @@
 
 | 항목 | 위치 |
 |---|---|
-| ATT 요청(`trackingAuthorizationStatus`가 `notDetermined`일 때만) | `web/src/admob.ts`의 `admobTracking()` |
-| 호출 순서: UMP 동의 → ATT → `AdMob.initialize()` | `web/src/main.ts`의 `mountIos()` |
+| 직접 ATT 요청 가능 여부(`NOT_REQUIRED` + 광고 허용) | `web/src/admob.ts`의 `Consent.directTracking` |
+| 직접 ATT 요청(`notDetermined`일 때만, 최신 호출만 유효) | `web/src/admob.ts`의 `admobTracking()` |
+| 호출 순서: UMP 동의(필요 시 IDFA 안내 → ATT) → 직접 ATT(해당 시) → `AdMob.initialize()` | `web/src/main.ts`의 `mountIos()` |
 | `NSUserTrackingUsageDescription` 기본(영어) 문구 | `ios/App/App/Info.plist` |
 | 언어별 문구(Xcode 프로젝트에 리소스로 등록) | `ios/App/App/{en,ko}.lproj/InfoPlist.strings` |
 | 빌드 산출물 검사(문구 누락 시 실패) | `scripts/build-ios.mjs` |
@@ -45,7 +47,7 @@
 
 ## 2. AdMob 콘솔
 
-1. **개인 정보 보호 및 메시지 > IDFA 설명**에서 앱용 메시지를 만들고 게시합니다. 영어를 기본으로, 한국어를 추가합니다. 문구는 Google 기본 문구로 충분합니다.
+1. **개인 정보 보호 및 메시지 > IDFA 설명**에서 앱용 메시지를 만들고 게시합니다(필수: EEA 사용자의 ATT는 이 메시지로만 뜹니다). 영어를 기본으로, 한국어를 추가합니다. 문구는 Google 기본 문구로 충분합니다.
 2. 유럽 사용자가 있으면 **GDPR 메시지**도 게시되어 있어야 합니다(없으면 EEA에서 광고가 나가지 않습니다).
 3. 게시 후 앱에 반영되기까지 최대 1시간 걸립니다.
 

@@ -54,7 +54,7 @@ npm run build:toss -- live <Console-appName>
 ### iOS · AdMob
 
 - [Google Mobile Ads 시작하기](https://developers.google.com/admob/ios/quick-start), [테스트 광고](https://developers.google.com/admob/ios/test-ads), [UMP 개인정보 처리](https://developers.google.com/admob/ios/privacy), [@capacitor-community/admob](https://github.com/capacitor-community/admob). 네 지면 ID는 웹 번들에, App ID는 빌드용 Info.plist 사본에 들어갑니다. 운영 앱에 적용할 때는 Google 문서의 최신 SKAdNetwork 항목과 앱의 개인정보 공개·지역별 동의를 별도로 점검하세요.
-- **ATT**: 이 예제는 맞춤 광고(추적)를 허용하는 구성이라 App Review 5.1.2(i)에 따라 ATT를 묻습니다. UMP 동의와 ATT는 별개입니다(Tile Trio는 GDPR 창만 띄우고 ATT가 없어 거절된 사례). 예제는 UMP 동의 → ATT 요청 → SDK 시작 순서로 동작하고 Info.plist에 `NSUserTrackingUsageDescription`(en/ko)을 넣습니다. AdMob IDFA 안내 메시지, ASC 앱 개인정보·연령 등급·심사 메모까지 **[iOS ATT 적용 가이드](docs/ios-att.md)** 를 따르세요.
+- **ATT**: 이 예제는 맞춤 광고(추적)를 허용하는 구성이라 App Review 5.1.2(i)에 따라 ATT를 묻습니다. UMP 동의와 ATT는 별개입니다(Tile Trio는 GDPR 창만 띄우고 ATT가 없어 거절된 사례). 예제는 UMP 동의(AdMob IDFA 안내 메시지가 ATT를 띄움) → 동의 메시지가 없는 사용자만 직접 ATT 요청 → SDK 시작 순서로 동작하고 Info.plist에 `NSUserTrackingUsageDescription`(en/ko)을 넣습니다. AdMob IDFA 안내 메시지, ASC 앱 개인정보·연령 등급·심사 메모까지 **[iOS ATT 적용 가이드](docs/ios-att.md)** 를 따르세요.
 - 실행마다 UMP 상태를 갱신합니다. 처음 갱신에 실패하면 연결 복구 후 **광고 다시 준비**로 재시도할 수 있습니다. 필요한 동의 폼을 보여준 뒤 `canRequestAds`가 허용될 때만 SDK를 시작하고 광고를 요청합니다. 개인정보 설정이 요구되면 진입점을 표시하고, 설정을 바꾸면 광고를 멈춘 뒤 다시 판단합니다. 기본 기능은 동의 흐름과 무관하게 동작합니다.
 - 전면·리워드는 Toss와 같은 공용 컨트롤러(`fullscreen()`)로 미리 준비하고 한 번만 표시합니다. 플러그인의 보상 이벤트에서만 표시 시도당 한 번 보상을 지급합니다.
 - 플러그인은 **네이티브 배너를 WebView 위에 한 번에 하나만** 그립니다. 예제는 하단에 고정하고 높이만큼 페이지 하단 여백(`--ad-bottom`)을 두며, 버튼으로 배너 1·2를 전환해 두 지면을 확인합니다. 실패하면 여백을 0으로 되돌립니다. 예제 보상은 메모리에만 저장합니다. 실제 앱은 부정 수급 방지와 재실행 복구가 필요한 보상을 별도로 설계하세요.

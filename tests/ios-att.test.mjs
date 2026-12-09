@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { admobTracking } from '../web/src/admob.ts';
+import { admobConsent, admobTracking } from '../web/src/admob.ts';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const usage = lang => read(`ios/App/App/${lang}.lproj/InfoPlist.strings`).match(/"NSUserTrackingUsageDescription" = "(.+)";/)?.[1];
@@ -19,7 +19,7 @@ test('ATT text is in Info.plist and every bundled localization', () => {
 test('iOS asks ATT after UMP and before the ads SDK starts', () => {
   const main = read('web/src/main.ts');
   const consent = main.indexOf('await consent()');
-  const att = main.indexOf('admob.admobTracking(() => !disposed)');
+  const att = main.indexOf('if (directTracking) await admob.admobTracking(');
   const start = main.indexOf('admob.startAdMob()');
   assert.ok(consent > 0 && att > consent && start > att);
 });
@@ -86,4 +86,38 @@ test('an alert iOS suppressed (status unchanged) does not hold ads and is retrie
   doc.hide(); doc.show();
   await flush();
   assert.equal(native.requests(), 2, 'only one retry');
+});
+
+test('the app asks ATT directly only when no UMP consent message applies', async () => {
+  const consent = (info, form) => admobConsent({ requestConsentInfo: async () => info, showConsentForm: form ?? (async () => info) });
+  const base = { canRequestAds: true, privacyOptionsRequirementStatus: 'NOT_REQUIRED' };
+  // No consent message for this user (e.g. outside the EEA, no IDFA explainer published): direct request.
+  assert.equal((await consent({ ...base, status: 'NOT_REQUIRED', isConsentFormAvailable: false })).directTracking, true);
+  // A consent message ran (GDPR and/or IDFA explainer): UMP owns ATT, even if the user opted out of everything.
+  const optedOut = { status: 'OBTAINED', canRequestAds: true, privacyOptionsRequirementStatus: 'REQUIRED' };
+  assert.equal((await consent({ ...base, status: 'REQUIRED', isConsentFormAvailable: true }, async () => optedOut)).directTracking, false);
+  // Ads not allowed, or the form failed with consent still required: no direct request.
+  assert.equal((await consent({ ...base, status: 'NOT_REQUIRED', canRequestAds: false, isConsentFormAvailable: false })).directTracking, false);
+  assert.equal((await consent({ ...base, status: 'REQUIRED', canRequestAds: false, isConsentFormAvailable: true },
+    async () => { throw new Error('offline'); })).directTracking, false);
+  const main = read('web/src/main.ts');
+  assert.match(main, /catch\(\(\) => \(\{ canRequestAds: false, privacyRequired: [^,]+, directTracking: false \}\)\)/, 'failed consent never asks');
+});
+
+test('a newer request or a consent change cancels a pending retry', async () => {
+  const native = att(['notDetermined']);
+  const doc = page();
+  let eligible = true;
+  await admobTracking(() => eligible, native.sdk, doc);
+  eligible = false; // e.g. the user changed privacy options and a consent message now applies
+  doc.hide(); doc.show();
+  await flush();
+  assert.equal(native.requests(), 1);
+  eligible = true;
+  await admobTracking(() => true, native.sdk, doc); // newer owner
+  const second = native.requests();
+  await admobTracking(() => true, native.sdk, doc); // supersedes the previous retry
+  doc.hide(); doc.show();
+  await flush();
+  assert.equal(native.requests(), second + 2, 'one retry for the latest owner only');
 });
