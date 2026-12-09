@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { AITReader } from '@apps-in-toss/ait-format';
 import { build } from 'vite';
 import { readConfig } from './ad-config.mjs';
+import { aitCLIArgs, archivePath } from './toss-packaging.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const [mode, appName, ...extras] = process.argv.slice(2);
@@ -25,7 +26,7 @@ try {
     build: { outDir: dist, emptyOutDir: true, sourcemap: false } });
   writeFileSync(join(tmp, 'package.json'), JSON.stringify({ name: 'mobile-ads-template', version: '0.1.0', private: true }));
   writeFileSync(join(tmp, 'apps-in-toss.config.mjs'), `export default ${JSON.stringify({ appName, permissions: [], webBundleDir: 'dist' })};`);
-  const cli = spawnSync(join(root, 'node_modules/.bin/ait'), ['build'], { cwd: tmp, stdio: 'inherit' });
+  const cli = spawnSync(process.execPath, aitCLIArgs(), { cwd: tmp, stdio: 'inherit' });
   if (cli.error || cli.status !== 0) throw new Error('ait build failed');
   const file = join(tmp, `${appName}.ait`);
   const artifact = readFileSync(file);
@@ -36,7 +37,7 @@ try {
     throw new Error('Missing required AIT entries');
   }
   const files = readdirSync(dist, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())
-    .map(entry => join(entry.parentPath, entry.name).slice(dist.length + 1));
+    .map(entry => archivePath(dist, join(entry.parentPath, entry.name)));
   const webFiles = entries.filter(path => path.startsWith('sources/') && !path.endsWith('/'));
   if (webFiles.length !== files.length || !files.some(path => /^assets\/.+-[\w-]+\.js$/.test(path))) {
     throw new Error('Unexpected AIT web asset inventory');

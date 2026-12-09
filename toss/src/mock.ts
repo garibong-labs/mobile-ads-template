@@ -36,3 +36,5 @@ export const tossFullscreen: Fullscreen = {
     return () => { dialog.onclose = null; dialog.remove(); };
   },
 };
+
+export const legacySerialLoads = () => false;

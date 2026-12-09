@@ -1,4 +1,5 @@
-import { isMinVersionSupported, loadFullScreenAd, showFullScreenAd, TossAds } from '@apps-in-toss/web-framework';
+import { Device, Environment, isMinVersionSupported, loadFullScreenAd, showFullScreenAd, TossAds } from '@apps-in-toss/web-framework';
+import { needsSerialLoads } from './ads.ts';
 import type { Banner, Fullscreen } from './ads.ts';
 
 export const tossFullscreen: Fullscreen = {
@@ -15,3 +16,7 @@ export const tossBanner: Banner = {
     callbacks: { onAdRendered: rendered, onNoFill: fail, onAdFailedToRender: fail },
   }),
 };
+
+export function legacySerialLoads() {
+  try { return needsSerialLoads(Device.os, Environment.tossAppVersion); } catch { return false; }
+}

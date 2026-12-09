@@ -23,7 +23,7 @@ try {
     RectangleID: rectangle, InterstitialID: interstitial, RewardedID: rewarded, CFBundleDisplayName: `Ads ${mode}`,
     CFBundleExecutable: '$(EXECUTABLE_NAME)', CFBundleIdentifier: '$(PRODUCT_BUNDLE_IDENTIFIER)',
     CFBundleName: '$(PRODUCT_NAME)', CFBundlePackageType: 'APPL', CFBundleVersion: '1', CFBundleShortVersionString: '1.0' };
-  writeFileSync(plist, `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>${Object.entries(config).map(([k, v]) => `<key>${k}</key><string>${v}</string>`).join('')}<key>UILaunchScreen</key><dict/></dict></plist>`, { mode: 0o600 });
+  writeFileSync(plist, `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>${Object.entries(config).map(([k, v]) => `<key>${k}</key><string>${v}</string>`).join('')}<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/><key>UISceneConfigurations</key><dict><key>UIWindowSceneSessionRoleApplication</key><array><dict><key>UISceneConfigurationName</key><string>Ads</string><key>UISceneDelegateClassName</key><string>$(PRODUCT_MODULE_NAME).SceneDelegate</string></dict></array></dict></dict><key>UILaunchScreen</key><dict/></dict></plist>`, { mode: 0o600 });
   const run = (cmd, args, cwd) => {
     const result = spawnSync(cmd, args, { cwd, stdio: 'inherit' });
     if (result.error || result.status !== 0) throw new Error(`${cmd} failed`);
@@ -39,6 +39,8 @@ try {
   for (const key of ['GADApplicationIdentifier', 'AdsMode', 'AdaptiveID', 'RectangleID', 'InterstitialID', 'RewardedID']) {
     if (embedded[key] !== config[key]) throw new Error(`Wrong application setting: ${key}`);
   }
+  const scene = embedded.UIApplicationSceneManifest?.UISceneConfigurations?.UIWindowSceneSessionRoleApplication?.[0];
+  if (scene?.UISceneDelegateClassName !== 'AdsTemplate.SceneDelegate') throw new Error('Missing UIKit scene delegate');
   rmSync(plist);
   renameSync(temp, output);
   console.log(`Local ${mode} app: .local-build/ios/${mode}-${target}/AdsTemplate.app (not uploaded)`);

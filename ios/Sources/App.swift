@@ -4,15 +4,17 @@ import UIKit
 import UserMessagingPlatform
 
 @main
-final class AppDelegate: UIResponder, UIApplicationDelegate {
+final class AppDelegate: UIResponder, UIApplicationDelegate {}
+
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        let window = UIWindow(frame: UIScreen.main.bounds)
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let windowScene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: windowScene)
         window.rootViewController = AdsScreen()
-        window.makeKeyAndVisible()
         self.window = window
-        return true
+        window.makeKeyAndVisible()
     }
 }
 
@@ -30,9 +32,12 @@ final class AdsScreen: UIViewController, BannerViewDelegate, FullScreenContentDe
     private var rectangle: BannerView?
     private var interstitial: InterstitialAd?
     private var rewarded: RewardedAd?
-    private var preloadTask: Task<Void, Never>?
-    private var generation = 0
+    private let consentWork = AdWorkGate<Bool>()
+    private let placementWork = AdWorkGate<Placement>()
+    private var preloadTasks: [Placement: Task<Void, Never>] = [:]
+    private enum Placement: CaseIterable { case interstitial, rewarded }
     private var started = false
+    private var sdkStarting = false
     private var consentStarted = false
     private var adAccess = false
     private var privacyInProgress = false
@@ -112,7 +117,10 @@ final class AdsScreen: UIViewController, BannerViewDelegate, FullScreenContentDe
     private func updateCounter() { counter.text = "점수 \(score) · 보상 \(rewards)" }
 
     private func refreshConsent() {
+        guard let token = consentWork.begin(true) else { return }
+        status.text = "광고 설정 확인 중 · 기본 기능은 사용할 수 있어요."
         Task {
+            defer { consentWork.finish(true, token: token) }
             do {
                 try await ConsentInformation.shared.requestConsentInfoUpdate(with: RequestParameters())
                 guard view.window != nil else { return }
@@ -123,7 +131,7 @@ final class AdsScreen: UIViewController, BannerViewDelegate, FullScreenContentDe
     }
 
     private func openPrivacy() {
-        guard !privacyInProgress, !showing, presentedViewController == nil else { return }
+        guard !privacyInProgress, !consentWork.isPending(true), !showing, presentedViewController == nil else { return }
         privacyInProgress = true
         privacy.isEnabled = false
         pauseAds()
@@ -145,9 +153,12 @@ final class AdsScreen: UIViewController, BannerViewDelegate, FullScreenContentDe
             return
         }
         Task {
+            guard !sdkStarting else { return }
             if !started {
-                started = true
+                sdkStarting = true
                 _ = await MobileAds.shared.start()
+                started = true
+                sdkStarting = false
             }
             guard !privacyInProgress, ConsentInformation.shared.canRequestAds else { return }
             adAccess = true
@@ -156,10 +167,10 @@ final class AdsScreen: UIViewController, BannerViewDelegate, FullScreenContentDe
     }
 
     private func pauseAds() {
-        generation += 1
         adAccess = false
-        preloadTask?.cancel()
-        preloadTask = nil
+        placementWork.invalidateAll()
+        preloadTasks.values.forEach { $0.cancel() }
+        preloadTasks.removeAll()
         interstitial = nil
         rewarded = nil
         adaptive?.removeFromSuperview()
@@ -173,7 +184,8 @@ final class AdsScreen: UIViewController, BannerViewDelegate, FullScreenContentDe
 
     private func retry() {
         guard !showing, !privacyInProgress else { return }
-        guard adAccess else { return }
+        guard !consentWork.isPending(true) else { return }
+        guard adAccess else { refreshConsent(); return }
         pauseAds()
         applyConsent()
     }
@@ -230,28 +242,37 @@ final class AdsScreen: UIViewController, BannerViewDelegate, FullScreenContentDe
     }
 
     private func preload() {
-        guard adAccess, !showing, preloadTask == nil else { return }
-        let epoch = generation
-        preloadTask = Task {
-            // Independent loads: a failed/busy placement should not delay the other.
-            await withTaskGroup(of: Void.self) { group in
-                if interstitial == nil, let id = setting("InterstitialID") {
-                    group.addTask { @MainActor [weak self] in
-                        let ad = try? await InterstitialAd.load(with: id, request: Request())
-                        if let self, self.generation == epoch { self.interstitial = ad }
-                    }
-                }
-                if rewarded == nil, let id = setting("RewardedID") {
-                    group.addTask { @MainActor [weak self] in
-                        let ad = try? await RewardedAd.load(with: id, request: Request())
-                        if let self, self.generation == epoch { self.rewarded = ad }
-                    }
-                }
+        guard adAccess, !showing else { return }
+        for placement in Placement.allCases {
+            let id: String?
+            switch placement {
+            case .interstitial: id = interstitial == nil ? setting("InterstitialID") : nil
+            case .rewarded: id = rewarded == nil ? setting("RewardedID") : nil
             }
-            guard generation == epoch else { return }
-            preloadTask = nil
-            status.text = "전면 \(interstitial == nil ? "준비 안 됨" : "준비됨") · 리워드 \(rewarded == nil ? "준비 안 됨" : "준비됨")"
+            guard let id, let token = placementWork.begin(placement) else { continue }
+            preloadTasks[placement] = Task { [weak self] in
+                guard let self else { return }
+                switch placement {
+                case .interstitial:
+                    let ad = try? await InterstitialAd.load(with: id, request: Request())
+                    guard placementWork.finish(placement, token: token) else { return }
+                    interstitial = ad
+                case .rewarded:
+                    let ad = try? await RewardedAd.load(with: id, request: Request())
+                    guard placementWork.finish(placement, token: token) else { return }
+                    rewarded = ad
+                }
+                preloadTasks[placement] = nil
+                updateAdStatus()
+            }
         }
+        updateAdStatus()
+    }
+
+    private func updateAdStatus() {
+        let interstitialStatus = interstitial != nil ? "준비됨" : (placementWork.isPending(.interstitial) ? "준비 중" : "준비 안 됨")
+        let rewardedStatus = rewarded != nil ? "준비됨" : (placementWork.isPending(.rewarded) ? "준비 중" : "준비 안 됨")
+        status.text = "전면 \(interstitialStatus) · 리워드 \(rewardedStatus)"
     }
 
     private func showAd(reward: Bool) {
