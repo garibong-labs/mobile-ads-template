@@ -100,6 +100,9 @@ test('the app asks ATT directly only when no UMP consent message applies', async
   assert.equal((await consent({ ...base, status: 'NOT_REQUIRED', canRequestAds: false, isConsentFormAvailable: false })).directTracking, false);
   assert.equal((await consent({ ...base, status: 'REQUIRED', canRequestAds: false, isConsentFormAvailable: true },
     async () => { throw new Error('offline'); })).directTracking, false);
+  // Form available but presentation failed: keep ad eligibility, never ask directly.
+  const failed = await consent({ ...base, status: 'NOT_REQUIRED', isConsentFormAvailable: true }, async () => { throw new Error('No ViewController'); });
+  assert.deepEqual(failed, { canRequestAds: true, privacyRequired: false, directTracking: false });
   const main = read('web/src/main.ts');
   assert.match(main, /catch\(\(\) => \(\{ canRequestAds: false, privacyRequired: [^,]+, directTracking: false \}\)\)/, 'failed consent never asks');
 });

@@ -6,23 +6,24 @@
 
 - [App Review 5.1.2(i)](https://developer.apple.com/app-store/review/guidelines/#data-use-and-sharing): 앱이나 앱에 들어간 SDK가 애플 정의의 **추적**을 하면 ATT로 허락을 받아야 합니다. 지역별 동의(UMP의 GDPR 창)와 ATT는 별개이며, 하나가 다른 하나를 대신하지 않습니다.
 - 이 템플릿의 기본 구성은 맞춤 광고(추적)를 허용하므로 ATT가 필요합니다. 이 구성을 바꾸지 않는 앱은 이 문서를 그대로 따르세요.
-- 추적하지 않는 앱은 ATT 없이 낼 수도 있습니다. 단 `npa`와 IDFA 미사용만으로 추적이 없다고 볼 수는 없으니, 들어간 모든 SDK의 데이터 사용(다른 식별자·데이터 결합 포함)을 확인해 애플 정의의 추적이 없다는 근거를 갖춰야 합니다. 그때도 그때도 App Privacy와 심사 메모를 실제 동작에 맞게 적어야 합니다. 다만 아래 사례처럼 UMP 창이 맞춤 광고 목적을 보여 주면 심사에서 추적 앱으로 볼 수 있으니, 그 구성을 고르기 전에 메시지 설정과 심사 설명을 함께 점검하세요.
+- 추적하지 않는 앱은 ATT 없이 낼 수도 있습니다. 단 `npa`와 IDFA 미사용만으로 추적이 없다고 볼 수는 없으니, 들어간 모든 SDK의 데이터 사용(다른 식별자·데이터 결합 포함)을 확인해 애플 정의의 추적이 없다는 근거를 갖춰야 합니다. 그때도 App Privacy와 심사 메모를 실제 동작에 맞게 적어야 합니다. 다만 아래 사례처럼 UMP 창이 맞춤 광고 목적을 보여 주면 심사에서 추적 앱으로 볼 수 있으니, 그 구성을 고르기 전에 메시지 설정과 심사 설명을 함께 점검하세요.
 - 사례(Tile Trio 1.0.3, 2026-11): `npa: true`로 요청하면서 GDPR 창(맞춤 광고 목적 포함)만 띄우고 ATT가 없어 5.1.2(i)로 거절됐습니다. `npa`를 빼고 ATT를 넣은 1.0.6으로 통과했고, 이 템플릿은 그 구성을 따릅니다.
 
 ## 사용자에게 보이는 흐름
 
-| 지역 | 순서 |
+| 경우 (ATT 미결정일 때) | 순서 (직접 요청은 마지막 줄만, 나머지는 UMP가 관리) |
 |---|---|
-| 경우 | 순서 (모두 UMP가 관리, 직접 요청은 마지막 줄만) |
-|---|---|
-| 유럽(EEA·영국·스위스) | GDPR 동의 창 → (UMP가 판단해) IDFA 안내 → ATT 알림 |
+| EEA·영국·스위스, 아직 GDPR 동의 결정 안 함 | GDPR 동의 창 → (UMP가 판단해) ATT 알림 |
+| EEA·영국·스위스, 이전에 GDPR 동의함 | IDFA 안내 → ATT 알림 |
 | 그 외, IDFA 안내 메시지 게시됨 | IDFA 안내 → ATT 알림 |
 | 그 외, 동의 메시지 없음(`NOT_REQUIRED`) | 앱이 직접 ATT 알림 |
 
+EEA 순서는 Google의 [사용자에게 표시되는 메시지](https://support.google.com/admob/answer/10114020?hl=en#which_message) 기준입니다. 어느 줄이든 알림은 iOS 조건(추적 허용 설정, 앱 활성 상태)이 맞을 때만 뜹니다.
+
 - AdMob에 IDFA 안내 메시지를 게시하면 UMP가 동의 폼(`showConsentForm()`) 안에서 안내 화면과 ATT 알림을 직접 띄웁니다.
 - UMP 동의 메시지(GDPR 창이나 IDFA 안내)가 뜬 사용자에게는 **ATT를 UMP에만 맡깁니다.** 애플은 앞선 별도의 동의 화면에서 사용자가 관련 항목을 모두 거부했다면 ATT를 띄우지 말라고 안내하는데([Apple](https://developer.apple.com/app-store/user-privacy-and-data-use/#referencing-consent-requests)), 앱은 그 선택을 읽을 수 없기 때문입니다. 그래서 EEA 사용자의 ATT는 AdMob의 IDFA 안내 메시지에 달려 있습니다. **IDFA 안내 메시지 게시는 필수입니다.**
-- 동의 메시지가 해당되지 않는 사용자(UMP 상태 `NOT_REQUIRED`, 광고 허용)에게만, IDFA 메시지가 아직 게시되지 않았거나 반영 전이라 ATT가 미결정이면 템플릿이 플러그인의 `requestTrackingAuthorization()`으로 직접 묻습니다. UMP 실패·상태 불명·광고 불가일 때는 직접 묻지 않습니다. 어느 경우든 ATT는 **광고 SDK 시작 전에** 처리됩니다.
-- 광고 요청 여부는 언제나 UMP(`canRequestAds`)가 정합니다. ATT는 그와 별개로, UMP가 광고를 허용하면 ATT 허용·거부와 상관없이 광고를 요청하고, 거부하면 SDK가 IDFA 없이 요청합니다. 거부했다고 기능을 막거나 다시 묻지 마세요(시스템 알림은 앱 설치당 한 번만 뜹니다).
+- 동의 메시지가 해당되지 않는 사용자(UMP 상태 `NOT_REQUIRED`, 광고 허용)에게만, IDFA 메시지가 아직 게시되지 않았거나 반영 전이라 ATT가 미결정이면 템플릿이 플러그인의 `requestTrackingAuthorization()`으로 직접 묻습니다. UMP 실패(동의 폼 표시 실패 포함)·상태 불명·광고 불가일 때는 직접 묻지 않습니다. 어느 경우든 ATT는 **광고 SDK 시작 전에** 처리됩니다.
+- 광고 요청 여부는 언제나 UMP(`canRequestAds`)가 정합니다. ATT는 그와 별개로, UMP가 광고를 허용하면 ATT 허용·거부와 상관없이 광고를 요청하고, 거부하면 SDK가 IDFA 없이 요청합니다. 거부했다고 기능을 막거나 다시 묻지 마세요. iOS는 상태가 미결정일 때만 시스템 알림을 띄우므로, 한 번 답하면 설정에서 바꾸거나 앱을 다시 설치하기 전까지 다시 뜨지 않습니다. 템플릿의 직접 요청은 실행마다 최대 한 번(알림 없이 끝나면 포그라운드 재시도 한 번)입니다.
 - 알림이 뜨지 않을 수도 있습니다. 기기 설정에서 추적이 꺼져 있거나 제한된 경우(상태가 바로 `denied`/`restricted`), 동의 메시지에서 사용자가 관련 항목을 거부해 UMP가 ATT를 띄우지 않은 경우, 요청 순간 앱이 활성 상태가 아니었거나 다른 시스템 권한 알림이 떠 있던 경우입니다. 직접 요청이 알림 없이 끝나면 템플릿은 광고를 IDFA 없이 계속 진행하고, 다음에 앱이 앞으로 올 때 한 번만 다시 묻습니다(그 사이 동의가 바뀌면 취소).
 
 ## 1. 코드 (템플릿에 적용된 내용)
@@ -77,13 +78,15 @@
 
 **심사 메모** — 예전 "no ads / no analytics" 문장이 남아 있지 않은지 확인하고, ATT 흐름을 적습니다. 예시:
 
-> This version adds Google AdMob ads. On first launch the app shows Google's consent message where required (EEA/UK/Switzerland), then an explanation screen and the App Tracking Transparency prompt. Ads are shown whether or not tracking is allowed; if the user declines, ads are requested without the IDFA. To see the prompt again, delete and reinstall the app.
+> This version adds Google AdMob ads. On first launch, Google's consent message is shown where required (EEA/UK/Switzerland). The App Tracking Transparency prompt is shown when tracking has not been decided yet, either through Google's message flow or directly by the app where no consent message applies. It is not shown after the user opts out on Google's consent screen, or when tracking requests are turned off in Settings. Ads are requested only when Google's consent allows it, and the tracking choice does not change that: if tracking is declined, ads are requested without the IDFA. To see the prompt again, turn on "Allow Apps to Request to Track" in Settings, then delete and reinstall the app.
+
+심사 기기 조건에 맞게 고치세요(예: 심사 지역이 EEA가 아니면 GDPR 문장을 빼도 됩니다).
 
 **개인정보 처리방침** — 광고 SDK(Google AdMob)와 광고 식별자 사용을 적습니다. 문의 메일은 contact@garibong.dev.
 
 ## 4. 확인 방법
 
-1. 기기·시뮬레이터 설정에서 "앱이 추적을 요청하도록 허용"이 켜져 있는지 확인하고, 앱을 삭제한 뒤 새로 설치해 실행합니다(ATT는 설치당 한 번만 뜹니다).
+1. 기기·시뮬레이터 설정에서 "앱이 추적을 요청하도록 허용"이 켜져 있는지 확인하고, 앱을 삭제한 뒤 새로 설치해 실행합니다(ATT 상태가 미결정으로 돌아갑니다).
 2. 위 표의 경우별로 안내 화면 → ATT 알림이 뜨는지, 알림의 문구가 기기 언어(ko/en)에 맞는지 봅니다. 다른 권한 알림이 없고 앱이 앞에 있는 상태에서 확인하세요. 설정에서 추적이 꺼져 있거나 동의 창에서 모두 거부했다면 알림 없이 진행되는 것이 정상입니다.
 3. UMP가 광고를 허용한 상태에서 ATT **허용**과 **거부** 각각 배너·전면·리워드 광고가 정상인지 봅니다.
 4. 설정 > 개인정보 보호 및 보안 > 추적에 앱이 나오는지 봅니다.

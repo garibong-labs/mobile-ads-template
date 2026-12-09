@@ -30,12 +30,19 @@ const consentOf = (info: { status: string; canRequestAds: boolean; privacyOption
 /**
  * Refresh UMP consent each launch, then let UMP decide: the plugin's showConsentForm() wraps
  * ConsentForm.loadAndPresentIfRequired, which returns at once when no form is needed. The plugin only
- * rejects it when no form is available, so skip just that case. On a form error keep the last known state.
+ * rejects it when no form is available, so skip just that case. On a form error keep the last known ad
+ * eligibility, without a direct ATT request.
  */
 export async function admobConsent(sdk: AdMobPlugin = AdMob): Promise<Consent> {
   const info = await sdk.requestConsentInfo();
   if (!info.isConsentFormAvailable) return consentOf(info);
-  return consentOf(await sdk.showConsentForm().catch(() => info));
+  try {
+    return consentOf(await sdk.showConsentForm());
+  } catch {
+    // Keep the last known ad eligibility, but a failed form presentation never allows a direct ATT request:
+    // the app cannot tell what the user saw or chose.
+    return { ...consentOf(info), directTracking: false };
+  }
 }
 
 /** Privacy options entry point (shown only when UMP reports it as required). */
