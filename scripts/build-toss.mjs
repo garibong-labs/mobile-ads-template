@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { AITReader } from '@apps-in-toss/ait-format';
 import { build } from 'vite';
 import { readConfig } from './ad-config.mjs';
-import { aitCLIArgs, archivePath } from './toss-packaging.mjs';
+import { aitCLIArgs, archivePath, ensurePortableAIT } from './toss-packaging.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const [mode, appName, ...extras] = process.argv.slice(2);
@@ -29,7 +29,7 @@ try {
   const cli = spawnSync(process.execPath, aitCLIArgs(), { cwd: tmp, stdio: 'inherit' });
   if (cli.error || cli.status !== 0) throw new Error('ait build failed');
   const file = join(tmp, `${appName}.ait`);
-  const artifact = readFileSync(file);
+  const artifact = await ensurePortableAIT(readFileSync(file));
   const pack = AITReader.fromBuffer(artifact);
   if (pack.appName !== appName || !pack.deploymentId) throw new Error('Wrong AIT identity');
   const entries = pack.listEntries();
@@ -58,7 +58,7 @@ try {
   }
   const out = join(tmp, 'verified');
   mkdirSync(out, { mode: 0o700 });
-  renameSync(file, join(out, `${appName}.ait`));
+  writeFileSync(join(out, `${appName}.ait`), artifact, { mode: 0o600 });
   writeFileSync(join(out, 'verification.json'), JSON.stringify({ mode, appName, webBytes: size, sha256: createHash('sha256').update(artifact).digest('hex') }, null, 2) + '\n');
   renameSync(out, dest);
   console.log(`Local ${mode} artifact: .local-build/toss/${mode}/${appName}/verified/${appName}.ait (not uploaded)`);

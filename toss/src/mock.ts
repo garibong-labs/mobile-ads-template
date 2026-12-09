@@ -32,7 +32,11 @@ export const tossFullscreen: Fullscreen = {
     }
     dialog.onclose = () => event('dismissed');
     document.body.append(dialog);
-    dialog.showModal();
+    try { dialog.showModal(); } catch (error) {
+      dialog.remove();
+      throw error;
+    }
+    event('show');
     return () => { dialog.onclose = null; dialog.remove(); };
   },
 };
