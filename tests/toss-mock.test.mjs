@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { tossFullscreen } from '../toss/src/mock.ts';
-import { fullscreen } from '../toss/src/ads.ts';
+import { tossFullscreen } from '../web/src/mock.ts';
+import { fullscreen } from '../web/src/ads.ts';
 
 // Minimal DOM double; actual browser behavior is additionally smoke-tested with a virtual clock.
 test('mock fullscreen confirms presentation and earns one reward after the request watchdog', async t => {

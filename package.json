@@ -7,17 +7,23 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev:toss": "vite --config toss/vite.config.ts --host 127.0.0.1",
+    "dev:toss": "vite --config web/vite.config.ts --host 127.0.0.1",
     "build:toss": "node scripts/build-toss.mjs",
     "build:ios": "node scripts/build-ios.mjs",
-    "typecheck": "tsc -p toss/tsconfig.json",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "ios:open": "cap open ios",
+    "typecheck": "tsc -p web/tsconfig.json",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "postinstall": "node scripts/patch-admob.mjs"
   },
   "dependencies": {
-    "@apps-in-toss/web-framework": "3.12.2"
+    "@apps-in-toss/web-framework": "3.12.2",
+    "@capacitor-community/admob": "8.2.1",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/ios": "8.6.3"
   },
   "devDependencies": {
     "@apps-in-toss/ait-format": "1.0.0",
+    "@capacitor/cli": "8.6.3",
     "typescript": "5.9.3",
     "vite": "7.3.8"
   }

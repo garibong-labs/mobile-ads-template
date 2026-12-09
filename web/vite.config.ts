@@ -7,6 +7,6 @@ export default defineConfig(({ command, isPreview }) => {
   return {
     root: fileURLToPath(new URL('./', import.meta.url)),
     envDir: false,
-    define: { __ADS__: JSON.stringify({ mode: 'mock', ids: ['mock-list', 'mock-feed', 'mock-interstitial', 'mock-reward'] }) },
+    define: { __ADS__: JSON.stringify({ platform: 'toss', mode: 'mock', ids: ['mock-list', 'mock-feed', 'mock-interstitial', 'mock-reward'] }) },
   };
 });

@@ -21,8 +21,8 @@ try {
   rmSync(dest, { recursive: true, force: true });
   const ids = readConfig('toss', mode, join(root, '.env.ads.local'));
   const dist = join(tmp, 'dist');
-  await build({ configFile: false, envDir: false, root: join(root, 'toss'), base: './',
-    define: { __ADS__: JSON.stringify({ mode, ids }) },
+  await build({ configFile: false, envDir: false, root: join(root, 'web'), base: './',
+    define: { __ADS__: JSON.stringify({ platform: 'toss', mode, ids }) },
     build: { outDir: dist, emptyOutDir: true, sourcemap: false } });
   writeFileSync(join(tmp, 'package.json'), JSON.stringify({ name: 'mobile-ads-template', version: '0.1.0', private: true }));
   writeFileSync(join(tmp, 'apps-in-toss.config.mjs'), `export default ${JSON.stringify({ appName, permissions: [], webBundleDir: 'dist' })};`);

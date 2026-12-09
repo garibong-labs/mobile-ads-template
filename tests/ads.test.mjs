@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { banners, fullscreen, needsSerialLoads, serialLoads } from '../toss/src/ads.ts';
+import { banners, fullscreen, needsSerialLoads, serialLoads } from '../web/src/ads.ts';
 
 function fixture(t, options = {}) {
   const loads = [], shows = [], state = {};

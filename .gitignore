@@ -2,7 +2,6 @@
 !.env.ads.example
 /node_modules/
 /.local-build/
-/ios/AdsTemplate.xcodeproj/
 *.ait
 *.ipa
 *.xcarchive/

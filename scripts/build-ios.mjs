@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, renameSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { build } from 'vite';
 import { readConfig } from './ad-config.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -14,36 +15,45 @@ const base = join(root, '.local-build/ios');
 const output = join(base, `${mode}-${target}`);
 mkdirSync(base, { recursive: true, mode: 0o700 });
 const temp = mkdtempSync(join(base, 'building-'));
-// XcodeGen owns the same generated project for both modes. Run one local build at a time.
+const run = (cmd, args) => {
+  const result = spawnSync(cmd, args, { cwd: root, stdio: 'inherit' });
+  if (result.error || result.status !== 0) throw new Error(`${cmd} ${args[0]} failed`);
+};
+// Capacitor copies .local-build/ios/web into the shared ios/App/App/public. Run one local build at a time.
 try {
   rmSync(output, { force: true, recursive: true });
-  const [app, adaptive, rectangle, interstitial, rewarded] = readConfig('ios', mode, join(root, '.env.ads.local'));
+  const [app, ...ids] = readConfig('ios', mode, join(root, '.env.ads.local'));
+  const web = join(base, 'web');
+  await build({ configFile: false, envDir: false, root: join(root, 'web'), base: './', logLevel: 'warn',
+    define: { __ADS__: JSON.stringify({ platform: 'ios', mode, ids }) },
+    build: { outDir: web, emptyOutDir: true, sourcemap: false } });
+  run('npx', ['cap', 'sync', 'ios']);
+
+  // The tracked Info.plist stays ad-free; the App ID is added only to this build's copy.
+  const template = readFileSync(join(root, 'ios/App/App/Info.plist'), 'utf8');
+  const end = '</dict>\n</plist>';
+  if (/GADApplicationIdentifier|AdsMode/.test(template) || !template.includes(end)) throw new Error('Unexpected tracked Info.plist');
   const plist = join(temp, 'Info.plist');
-  const config = { GADApplicationIdentifier: app, AdsMode: mode, AdaptiveID: adaptive,
-    RectangleID: rectangle, InterstitialID: interstitial, RewardedID: rewarded, CFBundleDisplayName: `Ads ${mode}`,
-    CFBundleExecutable: '$(EXECUTABLE_NAME)', CFBundleIdentifier: '$(PRODUCT_BUNDLE_IDENTIFIER)',
-    CFBundleName: '$(PRODUCT_NAME)', CFBundlePackageType: 'APPL', CFBundleVersion: '1', CFBundleShortVersionString: '1.0' };
-  writeFileSync(plist, `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>${Object.entries(config).map(([k, v]) => `<key>${k}</key><string>${v}</string>`).join('')}<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/><key>UISceneConfigurations</key><dict><key>UIWindowSceneSessionRoleApplication</key><array><dict><key>UISceneConfigurationName</key><string>Ads</string><key>UISceneDelegateClassName</key><string>$(PRODUCT_MODULE_NAME).SceneDelegate</string></dict></array></dict></dict><key>UILaunchScreen</key><dict/></dict></plist>`, { mode: 0o600 });
-  const run = (cmd, args, cwd) => {
-    const result = spawnSync(cmd, args, { cwd, stdio: 'inherit' });
-    if (result.error || result.status !== 0) throw new Error(`${cmd} failed`);
-  };
-  run('xcodegen', ['generate', '--spec', 'project.yml'], join(root, 'ios'));
-  run('xcodebuild', ['-project', 'ios/AdsTemplate.xcodeproj', '-scheme', 'AdsTemplate', '-configuration', 'Release',
+  writeFileSync(plist, template.replace(end, `\t<key>GADApplicationIdentifier</key>\n\t<string>${app}</string>\n\t<key>AdsMode</key>\n\t<string>${mode}</string>\n${end}`), { mode: 0o600 });
+
+  run('xcodebuild', ['-project', 'ios/App/App.xcodeproj', '-scheme', 'App', '-configuration', 'Release',
     '-sdk', target === 'simulator' ? 'iphonesimulator' : 'iphoneos', '-destination', target === 'simulator' ? 'generic/platform=iOS Simulator' : 'generic/platform=iOS',
     '-clonedSourcePackagesDirPath', join(base, 'packages'), '-derivedDataPath', join(base, `derived-${target}`),
-    `INFOPLIST_FILE=${plist}`, `CONFIGURATION_BUILD_DIR=${temp}`, 'CODE_SIGNING_ALLOWED=NO', '-quiet', 'build'], root);
-  const compiled = spawnSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', join(temp, 'AdsTemplate.app/Info.plist')], { encoding: 'utf8' });
+    `INFOPLIST_FILE=${plist}`, `CONFIGURATION_BUILD_DIR=${temp}`, 'CODE_SIGNING_ALLOWED=NO', '-quiet', 'build']);
+
+  const bundle = join(temp, 'App.app');
+  const compiled = spawnSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', join(bundle, 'Info.plist')], { encoding: 'utf8' });
   if (compiled.error || compiled.status !== 0) throw new Error('Cannot read compiled app configuration');
   const embedded = JSON.parse(compiled.stdout);
-  for (const key of ['GADApplicationIdentifier', 'AdsMode', 'AdaptiveID', 'RectangleID', 'InterstitialID', 'RewardedID']) {
-    if (embedded[key] !== config[key]) throw new Error(`Wrong application setting: ${key}`);
+  if (embedded.GADApplicationIdentifier !== app || embedded.AdsMode !== mode) throw new Error('Wrong application setting');
+  const js = readdirSync(join(bundle, 'public/assets')).filter(name => name.endsWith('.js'))
+    .map(name => readFileSync(join(bundle, 'public/assets', name), 'utf8')).join('\n');
+  if (!ids.every(id => js.includes(id)) || (mode === 'live' && js.includes('ca-app-pub-3940256099942544'))) {
+    throw new Error('Bundled web ad IDs do not match this mode');
   }
-  const scene = embedded.UIApplicationSceneManifest?.UISceneConfigurations?.UIWindowSceneSessionRoleApplication?.[0];
-  if (scene?.UISceneDelegateClassName !== 'AdsTemplate.SceneDelegate') throw new Error('Missing UIKit scene delegate');
   rmSync(plist);
   renameSync(temp, output);
-  console.log(`Local ${mode} app: .local-build/ios/${mode}-${target}/AdsTemplate.app (not uploaded)`);
+  console.log(`Local ${mode} app: .local-build/ios/${mode}-${target}/App.app (not uploaded)`);
 } finally {
   rmSync(temp, { force: true, recursive: true });
 }

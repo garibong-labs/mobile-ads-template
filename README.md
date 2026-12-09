@@ -1,11 +1,19 @@
 # Mobile Ads Template
 
-iOS **Google AdMob**과 앱인토스 **Toss 인앱 광고**의 로컬 빌드용 예제입니다. 점수를 올리는 기본 기능은 광고가 없어도 동작합니다. 네 광고 지면은 서로 다른 ID를 사용합니다.
+웹앱 하나를 iOS(**Capacitor + Google AdMob**)와 앱인토스(**Toss 인앱 광고**)에 함께 올리는 로컬 빌드용 예제입니다. 화면과 광고 흐름(`web/src/ads.ts`의 전면·리워드 컨트롤러)은 두 플랫폼이 공유하고, 플랫폼별 SDK 연결만 어댑터로 나눕니다. 점수를 올리는 기본 기능은 광고가 없어도 동작합니다. 네 광고 지면은 서로 다른 ID를 사용합니다.
 
-| 지면 | iOS (UIKit) | Toss (WebView) |
+| 경로 | 역할 |
+|---|---|
+| `web/` | 공유 웹앱. `src/main.ts`가 플랫폼을 고르고, `src/ads.ts`가 공용 광고 컨트롤러 |
+| `web/src/admob.ts` | iOS 어댑터: `@capacitor-community/admob`(UMP 동의, 배너, 전면, 리워드) |
+| `web/src/toss.ts`, `mock.ts` | Toss SDK 어댑터, 브라우저 Mock |
+| `ios/`, `capacitor.config.ts` | Capacitor iOS 셸(`npx cap add ios`로 만든 Xcode 프로젝트) |
+| `scripts/patch-admob.mjs` | AdMob 플러그인 8.2.1의 iOS 수명주기 버그 보정(`npm ci` 때 자동 적용, 게임 앱들과 동일) |
+
+| 지면 | iOS (Capacitor · AdMob) | Toss (WebView) |
 |---|---|---|
-| 배너 1 | 화면 폭에 맞춘 적응형 배너 | 리스트형 배너 |
-| 배너 2 | 300×250 직사각형 배너 | 피드형 배너 |
+| 배너 1 | 하단 고정 적응형 배너 | 리스트형 배너 |
+| 배너 2 | 하단 고정 300×250 배너(배너 1과 전환) | 피드형 배너 |
 | 전면형 | Interstitial | 전면형 광고 그룹 |
 | 리워드형 | Rewarded | 보상형 광고 그룹 |
 
@@ -17,13 +25,14 @@ iOS **Google AdMob**과 앱인토스 **Toss 인앱 광고**의 로컬 빌드용 
 npm ci                          # Node 24 이상 (Node 24 LTS 권장)
 npm test && npm run typecheck   # 로컬 단위 테스트 및 타입 검사
 npm run dev:toss                # 브라우저 Mock: 실제 광고 요청 없음
-npm run build:ios -- demo       # Xcode + XcodeGen, iOS Simulator용
+npm run build:ios -- demo       # Vite → cap sync → xcodebuild, iOS Simulator용 (macOS + Xcode)
 npm run build:toss -- demo <Console-appName>
 ```
 
 `<Console-appName>`은 토스 콘솔에서 **실제로 등록한 앱의 appName**으로 바꾸세요. 예제 저장소 이름이나 표시 이름을 그대로 추정해서 쓰지 마세요. 코드 검토용으로 로컬 패키징만 검증할 때는 임의 이름을 사용할 수 있지만, 그 패키지는 등록된 앱에서 테스트할 수 없습니다.
 
-- iOS 데모: `.local-build/ios/demo-simulator/AdsTemplate.app`. Simulator에 설치해 실행합니다. 앱 ID와 네 단위 ID는 Google 공식 테스트 ID입니다. 기기 빌드는 끝에 `device`를 붙이며 결과는 서명되지 않습니다. 실기기 설치·아카이브에는 앱별 bundle identifier, 개발 팀 및 서명이 필요합니다.
+- iOS 데모: `.local-build/ios/demo-simulator/App.app`. Simulator에 설치해 실행합니다. 앱 ID와 네 단위 ID는 Google 공식 테스트 ID입니다. 기기 빌드는 끝에 `device`를 붙이며 결과는 서명되지 않습니다. 실기기 설치·아카이브에는 앱별 bundle identifier(`capacitor.config.ts`와 Xcode 프로젝트), 개발 팀 및 서명이 필요합니다.
+- iOS 빌드는 `web/`을 `.local-build/ios/web`에 빌드하고 `cap sync ios`로 복사한 뒤, 추적되는 `ios/App/App/Info.plist`에 `GADApplicationIdentifier`를 더한 사본으로 빌드합니다. 추적 파일에는 App ID를 넣지 마세요. `npm run ios:open`으로 Xcode를 직접 열어 빌드하면 App ID가 없어 광고 SDK가 시작되지 않습니다. 운영 앱의 Xcode 아카이브 흐름은 앱 저장소에서 따로 구성하세요(예: Tile Trio의 빌드 단계 스크립트).
 - Toss 데모: `.local-build/toss/demo/<appName>/verified/<appName>.ait`. 공식 테스트 ID 4개로 만든 패키지입니다. SDK 광고는 **샌드박스에서 동작하지 않습니다**. 콘솔 테스트용 앱스킴/QR로 지원되는 토스 앱에서 확인하세요. 테스트용 업로드와 운영 제출은 다른 작업이며 이 명령으로는 업로드하지 않습니다.
 - 브라우저 Mock은 실제 Toss SDK 검증이 아닙니다. 화면, 배너 자리, 전면 닫기, 리워드 완료/중단 흐름을 확인하는 용도입니다.
 
@@ -44,9 +53,10 @@ npm run build:toss -- live <Console-appName>
 
 ### iOS · AdMob
 
-- [Google Mobile Ads 시작하기](https://developers.google.com/admob/ios/quick-start), [테스트 광고](https://developers.google.com/admob/ios/test-ads), [UMP 개인정보 처리](https://developers.google.com/admob/ios/privacy). 로컬 빌드가 생성하는 Info.plist는 `GADApplicationIdentifier`와 네 지면을 구분합니다. 운영 앱에 적용할 때는 Google 문서의 최신 SKAdNetwork 항목과 앱의 개인정보 공개·지역별 동의·필요한 경우 ATT 정책을 별도로 점검하세요. 예제는 ATT를 요청하지 않습니다.
-- 실행마다 UMP 상태를 갱신합니다. 처음 갱신에 실패하면 연결 복구 후 **광고 다시 준비**로 재시도할 수 있습니다. 필요한 동의 폼을 보여준 뒤 `canRequestAds`가 허용될 때만 SDK를 시작하고 광고를 요청합니다. 개인정보 설정이 요구되면 진입점을 표시합니다. 폼이 닫히면 곧바로 UI를 풀고 결과를 적용합니다. 뒤따르는 비동기 상태 갱신에 기본 화면을 묶지 마세요.
-- 전면·리워드 지면은 독립적으로 미리 준비하고 한 번만 표시합니다. SDK 보상 콜백에서만 표시 시도당 한 번 보상을 지급합니다. 배너 실패는 그 자리만 숨깁니다. 예제 보상은 메모리에만 저장합니다. 실제 앱은 부정 수급 방지와 재실행 복구가 필요한 보상을 별도로 설계하세요.
+- [Google Mobile Ads 시작하기](https://developers.google.com/admob/ios/quick-start), [테스트 광고](https://developers.google.com/admob/ios/test-ads), [UMP 개인정보 처리](https://developers.google.com/admob/ios/privacy), [@capacitor-community/admob](https://github.com/capacitor-community/admob). 네 지면 ID는 웹 번들에, App ID는 빌드용 Info.plist 사본에 들어갑니다. 운영 앱에 적용할 때는 Google 문서의 최신 SKAdNetwork 항목과 앱의 개인정보 공개·지역별 동의·필요한 경우 ATT 정책을 별도로 점검하세요. 예제는 ATT를 요청하지 않습니다.
+- 실행마다 UMP 상태를 갱신합니다. 처음 갱신에 실패하면 연결 복구 후 **광고 다시 준비**로 재시도할 수 있습니다. 필요한 동의 폼을 보여준 뒤 `canRequestAds`가 허용될 때만 SDK를 시작하고 광고를 요청합니다. 개인정보 설정이 요구되면 진입점을 표시하고, 설정을 바꾸면 광고를 멈춘 뒤 다시 판단합니다. 기본 기능은 동의 흐름과 무관하게 동작합니다.
+- 전면·리워드는 Toss와 같은 공용 컨트롤러(`fullscreen()`)로 미리 준비하고 한 번만 표시합니다. 플러그인의 보상 이벤트에서만 표시 시도당 한 번 보상을 지급합니다.
+- 플러그인은 **네이티브 배너를 WebView 위에 한 번에 하나만** 그립니다. 예제는 하단에 고정하고 높이만큼 페이지 하단 여백(`--ad-bottom`)을 두며, 버튼으로 배너 1·2를 전환해 두 지면을 확인합니다. 실패하면 여백을 0으로 되돌립니다. 예제 보상은 메모리에만 저장합니다. 실제 앱은 부정 수급 방지와 재실행 복구가 필요한 보상을 별도로 설계하세요.
 
 ### Toss · 인앱 광고
 
