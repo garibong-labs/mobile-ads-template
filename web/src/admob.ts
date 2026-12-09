@@ -1,5 +1,5 @@
 import {
-  AdMob, BannerAdPluginEvents, BannerAdPosition, BannerAdSize,
+  AdMob, AdmobConsentStatus, BannerAdPluginEvents, BannerAdPosition, BannerAdSize,
   InterstitialAdPluginEvents, RewardAdPluginEvents,
 } from '@capacitor-community/admob';
 import type { AdMobPlugin } from '@capacitor-community/admob';
@@ -14,9 +14,18 @@ const removeAll = (handles: Promise<Handle>[]) => () => {
   for (const handle of handles) handle.then(h => h.remove()).catch(() => {});
 };
 
-export type Consent = { canRequestAds: boolean; privacyRequired: boolean };
-const consentOf = (info: { canRequestAds: boolean; privacyOptionsRequirementStatus: string }): Consent =>
-  ({ canRequestAds: info.canRequestAds === true, privacyRequired: info.privacyOptionsRequirementStatus === 'REQUIRED' });
+/**
+ * `directTracking`: the app may ask ATT itself. Only when UMP reports that no consent message applies
+ * (NOT_REQUIRED) and ads are allowed. Where UMP ran a consent message, ATT belongs to UMP's IDFA explainer:
+ * Apple forbids showing ATT after the user opted out on a preceding consent screen, and the app cannot read
+ * those choices. Unknown or failed consent also leaves it false.
+ */
+export type Consent = { canRequestAds: boolean; privacyRequired: boolean; directTracking: boolean };
+const consentOf = (info: { status: string; canRequestAds: boolean; privacyOptionsRequirementStatus: string }): Consent => ({
+  canRequestAds: info.canRequestAds === true,
+  privacyRequired: info.privacyOptionsRequirementStatus === 'REQUIRED',
+  directTracking: info.canRequestAds === true && info.status === AdmobConsentStatus.NOT_REQUIRED,
+});
 
 /**
  * Refresh UMP consent each launch, then let UMP decide: the plugin's showConsentForm() wraps
@@ -33,6 +42,55 @@ export async function admobConsent(sdk: AdMobPlugin = AdMob): Promise<Consent> {
 export async function admobPrivacyOptions(sdk: AdMobPlugin = AdMob): Promise<Consent> {
   await sdk.showPrivacyOptionsForm();
   return consentOf(await sdk.requestConsentInfo());
+}
+
+type Visibility = Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'>;
+/** Resolves on the next transition to visible (or at once if `now` and already visible). */
+function whenVisible(doc: Visibility, now: boolean) {
+  if (now && doc.visibilityState === 'visible') return Promise.resolve();
+  return new Promise<void>(resolve => {
+    const listener = () => {
+      if (doc.visibilityState !== 'visible') return;
+      doc.removeEventListener('visibilitychange', listener);
+      resolve();
+    };
+    doc.addEventListener('visibilitychange', listener);
+  });
+}
+
+let trackingOwner = 0;
+/**
+ * Direct App Tracking Transparency request, used only where `Consent.directTracking` is true. With an IDFA
+ * explainer message published in AdMob, UMP already showed the explainer and the ATT alert inside
+ * showConsentForm(), so the status is decided and this is a no-op.
+ *
+ * `allowed` is the caller's live check (page alive and the latest consent still permits a direct request);
+ * it is rechecked after every bridge await. Each call takes ownership, so an older call or its pending
+ * retry never asks. iOS shows the alert only while the app is active and otherwise completes at once with
+ * the status still `notDetermined`; then ads continue without the IDFA and the alert is asked once more on
+ * the next return to the foreground. The returned promise never waits for that retry.
+ */
+export async function admobTracking(allowed: () => boolean, sdk: AdMobPlugin = AdMob, doc: Visibility = document) {
+  const owner = ++trackingOwner;
+  const may = () => owner === trackingOwner && allowed();
+  const undetermined = async () => (await sdk.trackingAuthorizationStatus()).status === 'notDetermined';
+  if (!may() || !(await undetermined()) || !may()) return;
+  await whenVisible(doc, true);
+  if (!may()) return;
+  await sdk.requestTrackingAuthorization();
+  if (!may() || !(await undetermined())) return;
+  void retryOnForeground(may, undetermined, sdk, doc).catch(() => {});
+}
+
+/** One retry, consumed only by a request made while visible and still owned; otherwise it re-arms. */
+async function retryOnForeground(may: () => boolean, undetermined: () => Promise<boolean>, sdk: AdMobPlugin, doc: Visibility) {
+  for (;;) {
+    await whenVisible(doc, false);
+    if (!may() || !(await undetermined()) || !may()) return;
+    if (doc.visibilityState !== 'visible') continue; // backgrounded during the status read
+    await sdk.requestTrackingAuthorization();
+    return;
+  }
 }
 
 let started: Promise<void> | undefined;

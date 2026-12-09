@@ -81,17 +81,24 @@ async function mountIos() {
   const bannerHeight = (px: number) => document.documentElement.style.setProperty('--ad-bottom', `${px}px`);
   let stop = () => {};
   let busy = false;
+  let directTracking = false; // latest UMP result; read live by a pending ATT retry
   const pause = () => { stop(); stop = () => {}; toggle.hidden = true; };
   // UMP consent first; the SDK starts and ads load only while canRequestAds is true.
-  const apply = async (consent: () => Promise<{ canRequestAds: boolean; privacyRequired: boolean }>) => {
+  const apply = async (consent: () => Promise<{ canRequestAds: boolean; privacyRequired: boolean; directTracking: boolean }>) => {
     if (busy || disposed) return;
     busy = true;
     pause();
     retryAds = () => {};
     setAll('loading', '광고 설정 확인 중 · 기본 기능은 사용할 수 있어요.');
     try {
-      const result = await consent().catch(() => ({ canRequestAds: false, privacyRequired: !privacy.hidden }));
+      directTracking = false;
+      const result = await consent().catch(() => ({ canRequestAds: false, privacyRequired: !privacy.hidden, directTracking: false }));
       privacy.hidden = !result.privacyRequired;
+      directTracking = result.directTracking;
+      if (disposed) return;
+      // ATT before the SDK starts. UMP's IDFA explainer owns it wherever a consent message ran; the app asks
+      // directly only when no consent message applies. Declining keeps ads on (no IDFA).
+      if (directTracking) await admob.admobTracking(() => !disposed && directTracking).catch(() => {});
       if (disposed) return;
       if (!result.canRequestAds) throw new Error('consent');
       await admob.startAdMob();

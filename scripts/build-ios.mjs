@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -46,6 +46,10 @@ try {
   if (compiled.error || compiled.status !== 0) throw new Error('Cannot read compiled app configuration');
   const embedded = JSON.parse(compiled.stdout);
   if (embedded.GADApplicationIdentifier !== app || embedded.AdsMode !== mode) throw new Error('Wrong application setting');
+  // ATT text (docs/ios-att.md): without it the ATT request crashes and App Review rejects the UMP form.
+  if (!embedded.NSUserTrackingUsageDescription || !['en', 'ko'].every(lang => existsSync(join(bundle, `${lang}.lproj/InfoPlist.strings`)))) {
+    throw new Error('Missing ATT usage description');
+  }
   const js = readdirSync(join(bundle, 'public/assets')).filter(name => name.endsWith('.js'))
     .map(name => readFileSync(join(bundle, 'public/assets', name), 'utf8')).join('\n');
   if (!ids.every(id => js.includes(id)) || (mode === 'live' && js.includes('ca-app-pub-3940256099942544'))) {
