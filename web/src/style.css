@@ -1,5 +1,7 @@
 :root { font-family: system-ui, sans-serif; color: #191f28; background: #fff; }
 body { margin: 0; }
+/* Author display rules would otherwise override the UA [hidden] style (platform-only controls). */
+[hidden] { display: none !important; }
 h1, p, section, main > button { margin-inline: 16px; }
 main > button { display: block; margin-block: 12px; }
 main { padding-block: 8px 24px; }

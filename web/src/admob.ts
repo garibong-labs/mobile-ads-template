@@ -1,5 +1,5 @@
 import {
-  AdMob, AdmobConsentStatus, BannerAdPluginEvents, BannerAdPosition, BannerAdSize,
+  AdMob, BannerAdPluginEvents, BannerAdPosition, BannerAdSize,
   InterstitialAdPluginEvents, RewardAdPluginEvents,
 } from '@capacitor-community/admob';
 import type { AdMobPlugin } from '@capacitor-community/admob';
@@ -18,11 +18,15 @@ export type Consent = { canRequestAds: boolean; privacyRequired: boolean };
 const consentOf = (info: { canRequestAds: boolean; privacyOptionsRequirementStatus: string }): Consent =>
   ({ canRequestAds: info.canRequestAds === true, privacyRequired: info.privacyOptionsRequirementStatus === 'REQUIRED' });
 
-/** Refresh UMP consent each launch and present the form only when UMP requires it. */
+/**
+ * Refresh UMP consent each launch, then let UMP decide: the plugin's showConsentForm() wraps
+ * ConsentForm.loadAndPresentIfRequired, which returns at once when no form is needed. The plugin only
+ * rejects it when no form is available, so skip just that case. On a form error keep the last known state.
+ */
 export async function admobConsent(sdk: AdMobPlugin = AdMob): Promise<Consent> {
-  let info = await sdk.requestConsentInfo();
-  if (info.status === AdmobConsentStatus.REQUIRED && info.isConsentFormAvailable) info = await sdk.showConsentForm();
-  return consentOf(info);
+  const info = await sdk.requestConsentInfo();
+  if (!info.isConsentFormAvailable) return consentOf(info);
+  return consentOf(await sdk.showConsentForm().catch(() => info));
 }
 
 /** Privacy options entry point (shown only when UMP reports it as required). */

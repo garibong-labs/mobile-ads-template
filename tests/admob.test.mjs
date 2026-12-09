@@ -65,17 +65,29 @@ test('AdMob load and show failures leave the slot for a manual retry', async t =
   assert.equal(states.rewarded, 'ready');
 });
 
-test('consent form is shown only when UMP requires it', async () => {
-  const p = plugin({
-    requestConsentInfo: async () => ({ status: 'REQUIRED', isConsentFormAvailable: true, canRequestAds: false, privacyOptionsRequirementStatus: 'REQUIRED' }),
-    showConsentForm: async () => ({ status: 'OBTAINED', canRequestAds: true, privacyOptionsRequirementStatus: 'REQUIRED' }),
-  });
-  assert.deepEqual(await admobConsent(p.sdk), { canRequestAds: true, privacyRequired: true });
-  const q = plugin({
-    requestConsentInfo: async () => ({ status: 'NOT_REQUIRED', canRequestAds: true, privacyOptionsRequirementStatus: 'NOT_REQUIRED' }),
-    showConsentForm: async () => { throw new Error('must not show'); },
-  });
-  assert.deepEqual(await admobConsent(q.sdk), { canRequestAds: true, privacyRequired: false });
+test('UMP decides about the form whenever one is available; errors keep the last known state', async () => {
+  const consent = (info, show) => admobConsent(plugin({ requestConsentInfo: async () => info, showConsentForm: show }).sdk);
+  let shown = 0;
+  const obtained = async () => { shown++; return { status: 'OBTAINED', canRequestAds: true, privacyOptionsRequirementStatus: 'REQUIRED' }; };
+  // Even with OBTAINED/NOT_REQUIRED status the native loadAndPresentIfRequired decides, not JavaScript.
+  for (const status of ['REQUIRED', 'OBTAINED', 'NOT_REQUIRED']) {
+    assert.deepEqual(await consent({ status, isConsentFormAvailable: true, canRequestAds: false, privacyOptionsRequirementStatus: 'REQUIRED' }, obtained),
+      { canRequestAds: true, privacyRequired: true });
+  }
+  assert.equal(shown, 3);
+  // The plugin rejects showConsentForm when no form is available, so it is not called then.
+  assert.deepEqual(await consent({ status: 'NOT_REQUIRED', isConsentFormAvailable: false, canRequestAds: true, privacyOptionsRequirementStatus: 'NOT_REQUIRED' },
+    async () => { throw new Error('must not show'); }), { canRequestAds: true, privacyRequired: false });
+  assert.deepEqual(await consent({ status: 'OBTAINED', isConsentFormAvailable: true, canRequestAds: true, privacyOptionsRequirementStatus: 'NOT_REQUIRED' },
+    async () => { throw new Error('Request consent info failed'); }), { canRequestAds: true, privacyRequired: false });
+});
+
+test('platform-only controls stay hidden despite button display rules', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../web/src/style.css', import.meta.url), 'utf8');
+  assert.match(css, /\[hidden\] \{ display: none !important; \}/);
+  const html = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
+  for (const id of ['banner-toggle', 'privacy']) assert.match(html, new RegExp(`<button id="${id}" hidden>`));
 });
 
 test('one native banner at a time: toggle swaps sizes, failure and dispose release the space', async () => {
