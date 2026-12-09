@@ -35,15 +35,40 @@ export async function admobPrivacyOptions(sdk: AdMobPlugin = AdMob): Promise<Con
   return consentOf(await sdk.requestConsentInfo());
 }
 
+type Visibility = Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'>;
+/** Resolves on the next transition to visible (or at once if `now` and already visible). */
+function whenVisible(doc: Visibility, now: boolean) {
+  if (now && doc.visibilityState === 'visible') return Promise.resolve();
+  return new Promise<void>(resolve => {
+    const listener = () => {
+      if (doc.visibilityState !== 'visible') return;
+      doc.removeEventListener('visibilitychange', listener);
+      resolve();
+    };
+    doc.addEventListener('visibilitychange', listener);
+  });
+}
+
 /**
- * App Tracking Transparency, asked once before the SDK starts. With an IDFA explainer message published
- * in AdMob, UMP already showed the explainer and the ATT alert inside showConsentForm(), so this is a
- * no-op. Without it (message not published, form failed, offline) the system alert is shown here.
- * App Review rejects a UMP form about personalised ads without ATT (guideline 5.1.2(i)).
+ * App Tracking Transparency, asked before the SDK starts. With an IDFA explainer message published in
+ * AdMob, UMP already showed the explainer and the ATT alert inside showConsentForm(), so this is a no-op.
+ * Otherwise (message not published, form failed, offline) the system alert is requested here.
+ *
+ * `active` is the caller's ownership check: it is rechecked after every bridge await, so a disposed page
+ * never raises the alert. iOS shows the alert only while the app is active and otherwise completes at
+ * once with the status still `notDetermined`; then ads continue without the IDFA and the alert is asked
+ * once more on the next return to the foreground. The returned promise never waits for that retry.
  */
-export async function admobTracking(sdk: AdMobPlugin = AdMob) {
-  const { status } = await sdk.trackingAuthorizationStatus();
-  if (status === 'notDetermined') await sdk.requestTrackingAuthorization();
+export async function admobTracking(active: () => boolean, sdk: AdMobPlugin = AdMob, doc: Visibility = document) {
+  const undetermined = async () => (await sdk.trackingAuthorizationStatus()).status === 'notDetermined';
+  if (!(await undetermined()) || !active()) return;
+  await whenVisible(doc, true);
+  if (!active()) return;
+  await sdk.requestTrackingAuthorization();
+  if (!active() || !(await undetermined())) return;
+  void whenVisible(doc, false)
+    .then(async () => { if (active() && await undetermined() && active()) await sdk.requestTrackingAuthorization(); })
+    .catch(() => {});
 }
 
 let started: Promise<void> | undefined;

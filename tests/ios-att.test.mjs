@@ -19,15 +19,71 @@ test('ATT text is in Info.plist and every bundled localization', () => {
 test('iOS asks ATT after UMP and before the ads SDK starts', () => {
   const main = read('web/src/main.ts');
   const consent = main.indexOf('await consent()');
-  const att = main.indexOf('admob.admobTracking()');
+  const att = main.indexOf('admob.admobTracking(() => !disposed)');
   const start = main.indexOf('admob.startAdMob()');
   assert.ok(consent > 0 && att > consent && start > att);
 });
 
+// Native double: status sequence, request count, optional gate to hold the status call pending.
+function att(statuses) {
+  let requests = 0, gate;
+  const sdk = {
+    trackingAuthorizationStatus: async () => { if (gate) await gate.promise; return { status: statuses.length > 1 ? statuses.shift() : statuses[0] }; },
+    requestTrackingAuthorization: async () => { requests++; },
+  };
+  return { sdk, requests: () => requests, hold() { let resolve; gate = { promise: new Promise(r => { resolve = r; }) }; return () => { gate = undefined; resolve(); }; } };
+}
+function page(state = 'visible') {
+  const listeners = new Set();
+  return {
+    get visibilityState() { return state; },
+    addEventListener: (_, fn) => listeners.add(fn),
+    removeEventListener: (_, fn) => listeners.delete(fn),
+    show() { state = 'visible'; [...listeners].forEach(fn => fn()); },
+    hide() { state = 'hidden'; [...listeners].forEach(fn => fn()); },
+  };
+}
+const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
 test('ATT alert is requested only while undetermined', async () => {
   for (const [status, expected] of [['notDetermined', 1], ['authorized', 0], ['denied', 0], ['restricted', 0]]) {
-    let requests = 0;
-    await admobTracking({ trackingAuthorizationStatus: async () => ({ status }), requestTrackingAuthorization: async () => { requests++; } });
-    assert.equal(requests, expected, status);
+    const native = att([status, 'authorized']);
+    await admobTracking(() => true, native.sdk, page());
+    assert.equal(native.requests(), expected, status);
   }
+});
+
+test('a page disposed while the status call is pending never raises the alert', async () => {
+  const native = att(['notDetermined']);
+  const release = native.hold();
+  let alive = true;
+  const done = admobTracking(() => alive, native.sdk, page());
+  alive = false; // pagehide while the bridge call is in flight
+  release();
+  await done;
+  assert.equal(native.requests(), 0);
+});
+
+test('a hidden app waits for the foreground before asking', async () => {
+  const native = att(['notDetermined', 'denied']);
+  const doc = page('hidden');
+  const done = admobTracking(() => true, native.sdk, doc);
+  await flush();
+  assert.equal(native.requests(), 0);
+  doc.show();
+  await done;
+  assert.equal(native.requests(), 1);
+});
+
+test('an alert iOS suppressed (status unchanged) does not hold ads and is retried once on the next foreground', async () => {
+  const native = att(['notDetermined']);
+  const doc = page();
+  await admobTracking(() => true, native.sdk, doc); // resolves: ads start without the IDFA
+  assert.equal(native.requests(), 1);
+  doc.hide(); doc.show();
+  await flush();
+  assert.equal(native.requests(), 2);
+  doc.hide(); doc.show();
+  await flush();
+  assert.equal(native.requests(), 2, 'only one retry');
 });
